@@ -26,4 +26,21 @@ class ClassRepository(
             }
         awaitClose { registration.remove() }
     }
+    /** Live list of the classes of one section (what a student studies). */
+    fun observeSectionClasses(sectionKey: String): Flow<Result<List<ClassInfo>>> = callbackFlow {
+        val registration = db.collection(FirestorePaths.CLASSES)
+            .whereEqualTo("sectionKey", sectionKey)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    trySend(Result.failure(error))
+                    return@addSnapshotListener
+                }
+                val classes = snapshot?.documents
+                    ?.mapNotNull { ClassInfo.fromSnapshot(it) }
+                    .orEmpty()
+                    .sortedWith(compareBy({ it.subjectName.lowercase() }, { it.startTime }))
+                trySend(Result.success(classes))
+            }
+        awaitClose { registration.remove() }
+    }
 }
