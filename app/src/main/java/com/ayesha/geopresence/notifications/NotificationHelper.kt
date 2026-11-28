@@ -54,7 +54,8 @@ class NotificationHelper(context: Context) {
         roomName: String,
         timeMillis: Long,
         queued: Boolean
-    ) {
+    )
+    {
         var text = "You are in $roomName at ${formatTime(timeMillis)}, so your $className " +
                 "attendance is marked."
         if (queued) text += " Saved on your phone; it will sync when you’re online."
@@ -66,6 +67,13 @@ class NotificationHelper(context: Context) {
             color = COLOR_PRIMARY
         )
     }
+    fun lowAttendance(subject: String, percent: Int, threshold: Int) = show(
+        id = 2200 + (subject.hashCode() and 0xFF),
+        title = "Low attendance: $subject",
+        text = "Your $subject attendance is $percent%, below the required $threshold%. " +
+                "Open GeoPresence to see how many classes you need to attend.",
+        color = COLOR_ERROR
+    )
 
     fun fakeGpsRejected() = show(
         id = ID_WARNING,
