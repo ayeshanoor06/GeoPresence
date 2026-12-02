@@ -63,7 +63,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ayesha.geopresence.data.model.AppUser
 import com.ayesha.geopresence.data.model.ClassDraft
 import com.ayesha.geopresence.data.model.ClassInfo
-import com.ayesha.geopresence.data.model.Room
 import com.ayesha.geopresence.ui.auth.ErrorBanner
 import com.ayesha.geopresence.util.AppConstants
 import com.ayesha.geopresence.util.Keys
@@ -173,7 +172,6 @@ fun ClassManagementScreen(
         ClassFormDialog(
             initial = editing,
             teachers = state.teachers,
-            rooms = state.rooms,
             saving = saving,
             onDismiss = { editor = null },
             onSave = { draft ->
@@ -247,19 +245,12 @@ private fun ClassRow(info: ClassInfo, onClick: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant
                 )
-                if (info.hasRoom) {
-                    Text(
-                        text = "Room ${info.roomName} · auto-check after ${info.checkDelayMinutes} min",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.primary
-                    )
-                } else {
-                    Text(
-                        text = "No room · manual register only",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = (if (info.hasRoom) "Room ${info.roomName} · " else "") +
+                            "attendance opens ${info.checkDelayMinutes} min after the class starts",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.primary
+                )
             }
         }
     }
@@ -274,7 +265,6 @@ private enum class TimeTarget { START, END }
 private fun ClassFormDialog(
     initial: ClassInfo?,
     teachers: List<AppUser>,
-    rooms: List<Room>,
     saving: Boolean,
     onDismiss: () -> Unit,
     onSave: (ClassDraft) -> Unit,
@@ -297,7 +287,7 @@ private fun ClassFormDialog(
     }
     var start by remember { mutableStateOf(initial?.startTime ?: "09:00") }
     var end by remember { mutableStateOf(initial?.endTime ?: "10:30") }
-    var roomId by remember { mutableStateOf(initial?.roomId?.takeIf { it.isNotBlank() }) }
+    var roomName by remember { mutableStateOf(initial?.roomName.orEmpty()) }
     var delay by remember { mutableStateOf(initial?.checkDelayMinutes ?: 15) }
     var timePicker by remember { mutableStateOf<TimeTarget?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -305,7 +295,6 @@ private fun ClassFormDialog(
 
     val semesterNumber = semester.toIntOrNull()
     val teacher = teachers.firstOrNull { it.uid == teacherId }
-    val room = rooms.firstOrNull { it.id == roomId }
     val semesterOk = semesterNumber != null && semesterNumber in 1..8
     val valid = subjectName.isNotBlank() && teacher != null && semesterOk &&
             section.isNotBlank() && days.isNotEmpty() && start < end
@@ -429,67 +418,34 @@ private fun ClassFormDialog(
                     )
                 }
 
-                // ── Room (for the automatic room check) ──
+                OutlinedTextField(
+                    value = roomName,
+                    onValueChange = { roomName = it },
+                    label = { Text("Room (optional, e.g. G.5)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
                 Text(
-                    "Room",
+                    "Attendance opens after",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
-                if (rooms.isEmpty()) {
-                    Text(
-                        "No rooms yet. Add rooms in Room Management to enable the automatic room check.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant
-                    )
-                } else {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CHECK_DELAYS.forEach { minutes ->
                         FilterChip(
-                            selected = roomId == null,
-                            onClick = { roomId = null },
-                            label = { Text("No room") }
-                        )
-                        rooms.forEach { r ->
-                            FilterChip(
-                                selected = roomId == r.id,
-                                onClick = { roomId = r.id },
-                                label = { Text(r.name) }
-                            )
-                        }
-                    }
-                }
-                if (room != null) {
-                    Text(
-                        "Check attendance after",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CHECK_DELAYS.forEach { minutes ->
-                            FilterChip(
-                                selected = delay == minutes,
-                                onClick = { delay = minutes },
-                                label = { Text("$minutes min") }
-                            )
-                        }
-                    }
-                    Text(
-                        "A student is marked present automatically if they are inside ${room.name} " +
-                                "$delay minutes after the class starts. If the phone can't tell, " +
-                                "the teacher fixes it with one tap in the register.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant
-                    )
-                    if (!room.calibrated) {
-                        Text(
-                            "This room is not calibrated yet. Calibrate it in Room Management.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.error
+                            selected = delay == minutes,
+                            onClick = { delay = minutes },
+                            label = { Text("$minutes min") }
                         )
                     }
                 }
+                Text(
+                    "Students can mark attendance only this many minutes after the class starts " +
+                            "so nobody is marked at the very beginning.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
 
                 if (submitted && !valid) {
                     Text(
@@ -523,7 +479,7 @@ private fun ClassFormDialog(
                                 days = WEEK_DAYS.filter { it in days },
                                 startTime = start,
                                 endTime = end,
-                                room = room,
+                                roomName = roomName,
                                 checkDelayMinutes = delay
                             )
                         )

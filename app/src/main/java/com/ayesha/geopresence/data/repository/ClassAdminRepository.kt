@@ -36,8 +36,7 @@ class ClassAdminRepository(
             "days" to draft.days,
             "startTime" to draft.startTime,
             "endTime" to draft.endTime,
-            "roomId" to (draft.room?.id ?: ""),
-            "roomName" to (draft.room?.name ?: ""),
+            "roomName" to draft.roomName.trim(),
             "checkDelayMinutes" to draft.checkDelayMinutes
         )
 

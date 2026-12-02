@@ -16,9 +16,8 @@ data class ClassInfo(
     val days: List<String> = emptyList(),   // "MON", "TUE", ...
     val startTime: String = "09:00",
     val endTime: String = "10:00",
-    val roomId: String = "",
-    val roomName: String = "",
-    val checkDelayMinutes: Int = 15
+    val roomName: String = "",              // only a label, e.g. "G.5"
+    val checkDelayMinutes: Int = 15         // attendance opens this many minutes after the start
 ) {
     val title: String get() = subjectName.ifBlank { "Class" }
     val sectionLabel: String
@@ -26,7 +25,7 @@ data class ClassInfo(
     val timeLabel: String get() = "$startTime – $endTime"
     val daysLabel: String
         get() = days.joinToString(", ") { d -> d.lowercase().replaceFirstChar { it.uppercase() } }
-    val hasRoom: Boolean get() = roomId.isNotBlank()
+    val hasRoom: Boolean get() = roomName.isNotBlank()
 
     fun runsOn(day: DayOfWeek): Boolean =
         days.any { it.equals(day.name.take(3), ignoreCase = true) }
@@ -47,7 +46,6 @@ data class ClassInfo(
                 days = (doc.get("days") as? List<*>)?.filterIsInstance<String>().orEmpty(),
                 startTime = doc.getString("startTime") ?: "09:00",
                 endTime = doc.getString("endTime") ?: "10:00",
-                roomId = doc.getString("roomId").orEmpty(),
                 roomName = doc.getString("roomName").orEmpty(),
                 checkDelayMinutes = doc.getLong("checkDelayMinutes")?.toInt() ?: 15
             )

@@ -5,12 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.ayesha.geopresence.data.model.AppUser
 import com.ayesha.geopresence.data.model.ClassDraft
 import com.ayesha.geopresence.data.model.ClassInfo
-import com.ayesha.geopresence.data.model.Room
 import com.ayesha.geopresence.data.model.UserRole
 import com.ayesha.geopresence.data.model.UserStatus
 import com.ayesha.geopresence.data.repository.AdminRepository
 import com.ayesha.geopresence.data.repository.ClassAdminRepository
-import com.ayesha.geopresence.data.repository.RoomRepository
 import com.ayesha.geopresence.util.AppConstants
 import com.ayesha.geopresence.util.Keys
 import kotlinx.coroutines.Job
@@ -24,15 +22,13 @@ data class ClassManagementUiState(
     val loading: Boolean = true,
     val error: String? = null,
     val classes: List<ClassInfo> = emptyList(),
-    val teachers: List<AppUser> = emptyList(),     // approved teachers only
-    val rooms: List<Room> = emptyList()
+    val teachers: List<AppUser> = emptyList()      // approved teachers only
 )
 
 class ClassManagementViewModel : ViewModel() {
 
     private val adminRepository = AdminRepository()
     private val classRepository = ClassAdminRepository()
-    private val roomRepository = RoomRepository()
 
     private val _state = MutableStateFlow(ClassManagementUiState())
     val state: StateFlow<ClassManagementUiState> = _state.asStateFlow()
@@ -53,14 +49,8 @@ class ClassManagementViewModel : ViewModel() {
         job?.cancel()
         _state.value = ClassManagementUiState()
         job = viewModelScope.launch {
-            combine(
-                adminRepository.observeClasses(),
-                adminRepository.observeUsers(),
-                roomRepository.observeRooms()
-            ) { classes, users, rooms ->
-                val error = classes.exceptionOrNull()
-                    ?: users.exceptionOrNull()
-                    ?: rooms.exceptionOrNull()
+            combine(adminRepository.observeClasses(), adminRepository.observeUsers()) { classes, users ->
+                val error = classes.exceptionOrNull() ?: users.exceptionOrNull()
                 if (error != null) {
                     ClassManagementUiState(
                         loading = false,
@@ -73,8 +63,7 @@ class ClassManagementViewModel : ViewModel() {
                             .sortedWith(compareBy({ it.semester }, { it.section }, { it.startTime })),
                         teachers = users.getOrNull().orEmpty()
                             .filter { it.role == UserRole.TEACHER && it.status == UserStatus.ACTIVE }
-                            .sortedBy { it.name.lowercase() },
-                        rooms = rooms.getOrNull().orEmpty()
+                            .sortedBy { it.name.lowercase() }
                     )
                 }
             }.collect { _state.value = it }

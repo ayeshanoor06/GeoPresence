@@ -10,6 +10,6 @@ data class ClassDraft(
     val days: List<String>,
     val startTime: String,
     val endTime: String,
-    val room: Room? = null,
+    val roomName: String = "",
     val checkDelayMinutes: Int = 15
 )
