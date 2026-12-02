@@ -14,6 +14,8 @@ object FirestorePaths {
     const val MOCK_GPS_LOGS = "mockGpsLogs"
 
     const val CLASS_ATTENDANCE = "classAttendance"
+
+    const val ROOMS = "rooms"
 }
 
 object Keys {
