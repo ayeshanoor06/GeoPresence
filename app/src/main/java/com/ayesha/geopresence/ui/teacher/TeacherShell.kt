@@ -67,7 +67,8 @@ fun TeacherShell(
     user: AppUser?,
     onOpenMap: () -> Unit,
     onOpenPermissions: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onOpenBleLab: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -192,6 +193,7 @@ fun TeacherShell(
                     TeacherTab.PROFILE -> ProfileScreen(
                         user = user,
                         onSignOut = onSignOut,
+                        onOpenBleLab = onOpenBleLab,
                         modifier = contentModifier
                     )
                 }

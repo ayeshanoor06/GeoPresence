@@ -24,6 +24,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,15 +37,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ayesha.geopresence.data.model.AppUser
+import com.ayesha.geopresence.geofence.GeofenceViewModel
 import com.ayesha.geopresence.ui.components.AppBackground
+import com.ayesha.geopresence.ui.permissions.rememberPermissionState
 import com.ayesha.geopresence.ui.profile.ProfileScreen
 import kotlinx.coroutines.launch
-import com.ayesha.geopresence.ui.permissions.rememberPermissionState
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.compose.runtime.LaunchedEffect
-import com.ayesha.geopresence.geofence.GeofenceViewModel
-import androidx.compose.runtime.collectAsState
+
 private enum class StudentTab(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Filled.Home),
     HISTORY("History", Icons.Filled.DateRange),
@@ -55,8 +56,9 @@ fun StudentShell(
     user: AppUser?,
     onOpenMap: () -> Unit,
     onOpenPermissions: () -> Unit,
-    onSignOut: () -> Unit
-){
+    onSignOut: () -> Unit,
+    onOpenBleLab: () -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     var tab by rememberSaveable { mutableStateOf(StudentTab.HOME) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -129,6 +131,7 @@ fun StudentShell(
                 StudentTab.PROFILE -> ProfileScreen(
                     user = user,
                     onSignOut = onSignOut,
+                    onOpenBleLab = onOpenBleLab,
                     modifier = contentModifier
                 )
             }

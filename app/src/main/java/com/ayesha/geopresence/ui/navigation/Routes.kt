@@ -13,6 +13,8 @@ object Routes {
     const val ADMIN_HOME = "admin_home"
     const val CAMPUS_MAP = "campus_map"
 
+    const val BLE_LAB = "ble_lab"
+
     const val PERMISSION_SETUP = "permission_setup"
     fun homeFor(user: AppUser): String = when {
         user.status == UserStatus.PENDING -> PENDING_APPROVAL

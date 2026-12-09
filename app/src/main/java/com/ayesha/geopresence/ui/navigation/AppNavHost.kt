@@ -2,28 +2,29 @@ package com.ayesha.geopresence.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.ayesha.geopresence.data.model.AppUser
+import com.ayesha.geopresence.geofence.GeofenceManager
+import com.ayesha.geopresence.ui.admin.AdminShell
 import com.ayesha.geopresence.ui.auth.AuthViewModel
 import com.ayesha.geopresence.ui.auth.LoginScreen
 import com.ayesha.geopresence.ui.auth.PendingApprovalScreen
 import com.ayesha.geopresence.ui.auth.RegisterScreen
+import com.ayesha.geopresence.ui.ble.BleLabScreen
 import com.ayesha.geopresence.ui.map.CampusMapScreen
-import androidx.compose.runtime.collectAsState
-import com.ayesha.geopresence.ui.student.StudentShell
 import com.ayesha.geopresence.ui.permissions.PermissionSetupScreen
-import androidx.compose.ui.platform.LocalContext
-import com.ayesha.geopresence.geofence.GeofenceManager
+import com.ayesha.geopresence.ui.student.StudentShell
 import com.ayesha.geopresence.ui.teacher.TeacherShell
-import com.ayesha.geopresence.ui.admin.AdminShell
 
 @Composable
 fun AppNavHost(modifier: Modifier = Modifier) {
@@ -92,7 +93,8 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 user = currentUser,
                 onOpenMap = { navController.navigate(Routes.CAMPUS_MAP) },
                 onOpenPermissions = { navController.navigate(Routes.PERMISSION_SETUP) },
-                onSignOut = { signOut() }
+                onSignOut = { signOut() },
+                onOpenBleLab = { navController.navigate(Routes.BLE_LAB) }
             )
         }
         composable(Routes.TEACHER_HOME) {
@@ -100,12 +102,14 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                 user = currentUser,
                 onOpenMap = { navController.navigate(Routes.CAMPUS_MAP) },
                 onOpenPermissions = { navController.navigate(Routes.PERMISSION_SETUP) },
-                onSignOut = { signOut() }
+                onSignOut = { signOut() },
+                onOpenBleLab = { navController.navigate(Routes.BLE_LAB) }
             )
         }
         composable(Routes.ADMIN_HOME) {
             AdminShell(
                 user = currentUser,
+                onOpenBleLab = { navController.navigate(Routes.BLE_LAB) },
                 onSignOut = { signOut() }
             )
         }
@@ -114,6 +118,9 @@ fun AppNavHost(modifier: Modifier = Modifier) {
         }
         composable(Routes.PERMISSION_SETUP) {
             PermissionSetupScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Routes.BLE_LAB) {
+            BleLabScreen(onBack = { navController.popBackStack() })
         }
     }
 }

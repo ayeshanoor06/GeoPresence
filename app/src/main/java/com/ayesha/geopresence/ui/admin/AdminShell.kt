@@ -49,11 +49,12 @@ private enum class AdminTab(val label: String, val icon: ImageVector) {
     PROFILE("Profile", Icons.Filled.Person)
 }
 
-private enum class AdminSubScreen { NONE, USERS, MOCK_LOG, GEOFENCE, CLASSES, ROOMS }
+private enum class AdminSubScreen { NONE, USERS, MOCK_LOG, GEOFENCE, CLASSES }
 
 @Composable
 fun AdminShell(
     user: AppUser?,
+    onOpenBleLab: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -90,10 +91,6 @@ fun AdminShell(
                 onBack = { subScreen = AdminSubScreen.NONE }
             )
 
-            AdminSubScreen.ROOMS -> RoomManagementScreen(
-                onBack = { subScreen = AdminSubScreen.NONE }
-            )
-
             AdminSubScreen.NONE -> Scaffold(
                 containerColor = Color.Transparent,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -125,7 +122,6 @@ fun AdminShell(
                         onOpenMockLog = { subScreen = AdminSubScreen.MOCK_LOG },
                         onOpenGeofence = { subScreen = AdminSubScreen.GEOFENCE },
                         onOpenClasses = { subScreen = AdminSubScreen.CLASSES },
-                        onOpenRooms = { subScreen = AdminSubScreen.ROOMS },
                         onComingSoon = { message ->
                             scope.launch { snackbarHostState.showSnackbar(message) }
                         },
@@ -137,6 +133,7 @@ fun AdminShell(
                     AdminTab.PROFILE -> ProfileScreen(
                         user = user,
                         onSignOut = onSignOut,
+                        onOpenBleLab = onOpenBleLab,
                         modifier = contentModifier
                     )
                 }

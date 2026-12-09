@@ -34,6 +34,7 @@ import com.ayesha.geopresence.data.model.UserRole
 fun ProfileScreen(
     user: AppUser?,
     onSignOut: () -> Unit,
+    onOpenBleLab: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -106,6 +107,17 @@ fun ProfileScreen(
                         "Semester ${user.semester} · Section ${user.section} · Batch ${user.batch}"
                     )
                 }
+            }
+        }
+
+        if (onOpenBleLab != null) {
+            OutlinedButton(
+                onClick = onOpenBleLab,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+            ) {
+                Text("Bluetooth test lab", style = MaterialTheme.typography.titleMedium)
             }
         }
 
