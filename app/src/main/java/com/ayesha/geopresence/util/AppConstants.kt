@@ -15,6 +15,9 @@ object FirestorePaths {
 
     const val CLASS_ATTENDANCE = "classAttendance"
 
+    const val CLASS_SESSIONS = "classSessions"
+    const val SESSION_TOKENS = "sessionTokens"
+
     const val ROOMS = "rooms"
 }
 
