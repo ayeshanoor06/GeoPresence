@@ -75,6 +75,7 @@ fun TeacherShell(
     var tab by rememberSaveable { mutableStateOf(TeacherTab.HOME) }
     var registerClassId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedClassId by rememberSaveable { mutableStateOf<String?>(null) }
+    var sessionClassId by rememberSaveable { mutableStateOf<String?>(null) }
     var showMyAttendance by rememberSaveable { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -106,12 +107,15 @@ fun TeacherShell(
         ?.classes?.firstOrNull { it.id == selectedClassId }
     val registerClass = (dashboardState as? TeacherDashboardUiState.Ready)
         ?.classes?.firstOrNull { it.id == registerClassId }
+    val sessionClass = (dashboardState as? TeacherDashboardUiState.Ready)
+        ?.classes?.firstOrNull { it.id == sessionClassId }
 
     BackHandler(
-        enabled = registerClassId != null || selectedClassId != null ||
+        enabled = sessionClassId != null || registerClassId != null || selectedClassId != null ||
                 showMyAttendance || tab != TeacherTab.HOME
     ) {
         when {
+            sessionClassId != null -> sessionClassId = null
             registerClassId != null -> registerClassId = null
             selectedClassId != null -> selectedClassId = null
             showMyAttendance -> showMyAttendance = false
@@ -121,6 +125,16 @@ fun TeacherShell(
 
     AppBackground {
         when {
+            sessionClass != null && user != null -> TeacherSessionScreen(
+                classInfo = sessionClass,
+                teacher = user,
+                onOpenRegister = {
+                    sessionClassId = null
+                    registerClassId = sessionClass.id
+                },
+                onBack = { sessionClassId = null }
+            )
+
             registerClass != null && user != null -> RegisterScreen(
                 classInfo = registerClass,
                 teacher = user,
@@ -131,6 +145,7 @@ fun TeacherShell(
                 classInfo = selectedClass,
                 teacher = user,
                 onOpenRegister = { registerClassId = selectedClass.id },
+                onStartAttendance = { sessionClassId = selectedClass.id },
                 onBack = { selectedClassId = null }
             )
 
