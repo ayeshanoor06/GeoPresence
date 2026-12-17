@@ -77,6 +77,10 @@ fun StudentShell(
     val attendanceViewModel: StudentAttendanceViewModel = viewModel()
     val attendanceState by attendanceViewModel.uiState.collectAsState()
     LaunchedEffect(user?.uid) { user?.let { attendanceViewModel.start(it) } }
+    val checkInViewModel: ClassCheckInViewModel = viewModel()
+    val checkInState by checkInViewModel.state.collectAsState()
+    LaunchedEffect(user?.uid) { user?.let { checkInViewModel.start(it) } }
+    ClassCheckInLifecycleEffect(checkInViewModel)
 
     BackHandler(enabled = tab != StudentTab.HOME) { tab = StudentTab.HOME }
 
@@ -118,6 +122,13 @@ fun StudentShell(
                     onOpenProfile = { tab = StudentTab.PROFILE },
                     onComingSoon = { message ->
                         scope.launch { snackbarHostState.showSnackbar(message) }
+                    },
+                    extraContent = {
+                        ClassCheckInCard(
+                            state = checkInState,
+                            onRefresh = checkInViewModel::refreshReadiness,
+                            onRetry = checkInViewModel::retry
+                        )
                     },
                     modifier = contentModifier
                 )
