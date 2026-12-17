@@ -12,7 +12,9 @@ data class Department(
     val graceMinutes: Int = 15,
     val lowAttendanceThreshold: Int = 75,
     val semesterStart: String? = null,
-    val holidays: List<String> = emptyList()
+    val holidays: List<String> = emptyList(),
+    /** Weakest Bluetooth signal (dBm) that still counts as "inside the classroom". */
+    val bleMinSignalDbm: Int = -73
 ) {
     /** False until real campus coordinates have been entered. */
     val hasGeofence: Boolean get() = geofenceLat != 0.0 || geofenceLng != 0.0
@@ -30,7 +32,8 @@ data class Department(
                 graceMinutes = doc.getLong("graceMinutes")?.toInt() ?: 15,
                 lowAttendanceThreshold = doc.getLong("lowAttendanceThreshold")?.toInt() ?: 75,
                 semesterStart = doc.getString("semesterStart"),
-                holidays = (doc.get("holidays") as? List<*>)?.filterIsInstance<String>().orEmpty()
+                holidays = (doc.get("holidays") as? List<*>)?.filterIsInstance<String>().orEmpty(),
+                bleMinSignalDbm = doc.getLong("bleMinSignalDbm")?.toInt() ?: -73
             )
         }
     }
