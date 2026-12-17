@@ -54,6 +54,7 @@ fun StudentHomeScreen(
     onOpenMap: () -> Unit,
     onOpenProfile: () -> Unit,
     onComingSoon: (String) -> Unit,
+    extraContent: @Composable () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val firstName = user?.name?.trim()?.substringBefore(' ').orEmpty().ifBlank { "there" }
@@ -79,6 +80,8 @@ fun StudentHomeScreen(
                 )
             }
         )
+
+        extraContent()
 
         if (!permissionsComplete) {
             PermissionBanner(onSetup = onSetupPermissions)
