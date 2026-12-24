@@ -1,0 +1,272 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ───────── Helpers ─────────
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function hasProfile() { return signedIn() && exists(userPath(request.auth.uid)); }
+    function me() { return get(userPath(request.auth.uid)).data; }
+    function isActive() { return hasProfile() && me().status == 'ACTIVE'; }
+    function isAdmin() { return isActive() && me().role == 'ADMIN'; }
+    function isActiveTeacher() { return isActive() && me().role == 'TEACHER'; }
+    function teacherOwnsSection(sectionKey) {
+      return isActiveTeacher() && sectionKey in me().assignedSectionKeys;
+    }
+
+    // True when the class document says that I am its teacher
+    function classOwnedByMe(classId) {
+      return get(/databases/$(database)/documents/classes/$(classId)).data.teacherId
+             == request.auth.uid;
+    }
+
+    // ───────── Departments (geofence + settings) ─────────
+    match /departments/{deptId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // ───────── Users ─────────
+    match /users/{uid} {
+      function validNewProfile() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['uid','name','email','universityId','role','status',
+                                 'departmentId','semester','section','batch','sectionKey',
+                                 'assignedSectionKeys','createdAt','fcmToken'])
+          && d.uid == uid
+          && d.email == request.auth.token.email
+          && d.name is string && d.name.size() >= 2 && d.name.size() <= 60
+          && d.universityId is string && d.universityId.size() >= 3 && d.universityId.size() <= 30
+          && d.departmentId is string
+          && exists(/databases/$(database)/documents/departments/$(d.departmentId))
+          && d.assignedSectionKeys == []
+          && d.createdAt == request.time
+          && (
+            (d.role == 'STUDENT' && d.status == 'ACTIVE'
+              && d.semester is int && d.semester >= 1 && d.semester <= 8
+              && d.section is string && d.section.size() >= 1 && d.section.size() <= 2
+              && d.batch is string && d.batch.size() >= 2
+              && d.sectionKey is string)
+            ||
+            (d.role == 'TEACHER' && d.status == 'PENDING' && !('semester' in d))
+          );
+      }
+
+      allow create: if isOwner(uid) && validNewProfile();
+
+      allow read: if isOwner(uid)
+                  || isAdmin()
+                  || (resource.data.role == 'STUDENT'
+                      && teacherOwnsSection(resource.data.sectionKey));
+
+      // Users may only touch their own name / push token. Admin can edit anything.
+      allow update: if isAdmin()
+                    || (isOwner(uid)
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                             .hasOnly(['fcmToken', 'name']));
+
+      allow delete: if isAdmin();
+    }
+
+    // ───────── Classes (subjects / schedule) ─────────
+    match /classes/{classId} {
+      allow read: if isActive();
+      allow write: if isAdmin();
+    }
+
+    // ───────── Attendance (one doc per user per day: {uid}_{yyyy-MM-dd}) ─────────
+    match /attendance/{recordId} {
+      function keysOk() {
+        return request.resource.data.keys().hasOnly(['userId','userName','universityId','role',
+                 'departmentId','sectionKey','date','entryTime','exitTime','durationMinutes',
+                 'status','source','overriddenBy','note']);
+      }
+
+      // Automatic record created by the user's own device
+      function selfCreate() {
+        let d = request.resource.data;
+        return isActive()
+          && d.userId == request.auth.uid
+          && recordId == d.userId + '_' + d.date
+          && d.role == me().role
+          && d.departmentId == me().departmentId
+          && (me().role == 'TEACHER' || d.sectionKey == me().sectionKey)
+          && d.source == 'AUTO'
+          && d.status in ['PRESENT', 'LATE']
+          && d.entryTime is timestamp
+          && d.entryTime <= request.time + duration.value(5, 'm')
+          && d.entryTime >= request.time - duration.value(3, 'd');
+      }
+
+      // Manual record created by a teacher for a student in their section
+      function teacherCreate() {
+        let d = request.resource.data;
+        return teacherOwnsSection(d.sectionKey)
+          && recordId == d.userId + '_' + d.date
+          && d.source == 'MANUAL'
+          && d.overriddenBy == request.auth.uid
+          && get(userPath(d.userId)).data.sectionKey == d.sectionKey;
+      }
+
+      allow read: if signedIn()
+                  && (resource.data.userId == request.auth.uid
+                      || isAdmin()
+                      || teacherOwnsSection(resource.data.sectionKey));
+
+      allow create: if keysOk() && (selfCreate() || teacherCreate());
+
+      allow update: if isAdmin()
+        // owner may only add or clear exit time / duration
+        || (resource.data.userId == request.auth.uid && isActive()
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['exitTime', 'durationMinutes']))
+        // teacher may only change status via a manual override
+        || (teacherOwnsSection(resource.data.sectionKey)
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'source', 'overriddenBy', 'note'])
+            && request.resource.data.source == 'MANUAL'
+            && request.resource.data.overriddenBy == request.auth.uid);
+
+      allow delete: if isAdmin();
+    }
+
+    // ───────── Class attendance register (one doc per student per class per date) ─────────
+    match /classAttendance/{markId} {
+      function keysOk() {
+        return request.resource.data.keys().hasOnly(['classId','sectionKey','date','studentUid',
+          'studentName','universityId','status','source','method','markedAt','roomId',
+          'overriddenBy','note']);
+      }
+      function bleKeysOk() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['classId','sectionKey','date','studentUid','studentName',
+          'universityId','status','source','method','markedAt','sessionId','token','signalDbm'])
+          && d.keys().hasAll(['classId','sectionKey','date','studentUid','status','source',
+                              'method','markedAt','sessionId','token'])
+          && (!('signalDbm' in d) || d.signalDbm is int);
+      }
+      function idOk() {
+        let d = request.resource.data;
+        return markId == d.classId + '_' + d.date + '_' + d.studentUid;
+      }
+      function classMatches() {
+        return get(/databases/$(database)/documents/classes/$(request.resource.data.classId)).data.sectionKey
+               == request.resource.data.sectionKey;
+      }
+      // The session must be open, not expired, and the token must be the current or the previous one
+      function sessionAllows() {
+        let d = request.resource.data;
+        let s = get(/databases/$(database)/documents/classSessions/$(d.sessionId)).data;
+        let t = get(/databases/$(database)/documents/sessionTokens/$(d.sessionId)).data;
+        return s.status == 'OPEN'
+            && s.classId == d.classId
+            && s.sectionKey == d.sectionKey
+            && request.time < s.expiresAt
+            && (d.token == t.token || (t.prevToken != '' && d.token == t.prevToken));
+      }
+      allow read: if signedIn()
+                  && (resource.data.studentUid == request.auth.uid
+                      || isAdmin()
+                      || teacherOwnsSection(resource.data.sectionKey));
+      // A teacher edits the register (creates a cell)
+      allow create: if keysOk() && idOk() && classMatches()
+                    && teacherOwnsSection(request.resource.data.sectionKey)
+                    && request.resource.data.source == 'MANUAL'
+                    && request.resource.data.overriddenBy == request.auth.uid
+                    && request.resource.data.status in ['PRESENT', 'ABSENT'];
+      // A student's own phone, after hearing the teacher's Bluetooth signal (Step 12C writes this)
+      allow create: if bleKeysOk() && idOk() && classMatches()
+                    && isActive() && me().role == 'STUDENT'
+                    && request.resource.data.studentUid == request.auth.uid
+                    && request.resource.data.sectionKey == me().sectionKey
+                    && request.resource.data.source == 'AUTO'
+                    && request.resource.data.method == 'BLE'
+                    && request.resource.data.status == 'PRESENT'
+                    && request.resource.data.markedAt == request.time
+                    && request.resource.data.sessionId
+                         == request.resource.data.classId + '_' + request.resource.data.date
+                    && sessionAllows();
+      // A teacher flips an existing cell
+      allow update: if teacherOwnsSection(resource.data.sectionKey)
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['status','source','method','markedAt','overriddenBy','note'])
+                    && request.resource.data.source == 'MANUAL'
+                    && request.resource.data.overriddenBy == request.auth.uid;
+      allow write: if isAdmin();
+    }
+
+    // ───────── Attendance sessions: the public part (no secret in here) ─────────
+    match /classSessions/{sessionId} {
+      function keysOk() {
+        return request.resource.data.keys().hasOnly(['classId','sectionKey','teacherUid',
+          'teacherName','subjectName','date','status','startedAt','expiresAt','windowMinutes']);
+      }
+      function validNew() {
+        let d = request.resource.data;
+        return keysOk()
+          && sessionId == d.classId + '_' + d.date
+          && d.teacherUid == request.auth.uid
+          && isActiveTeacher()
+          && teacherOwnsSection(d.sectionKey)
+          && classOwnedByMe(d.classId)
+          && get(/databases/$(database)/documents/classes/$(d.classId)).data.sectionKey == d.sectionKey
+          && d.status == 'OPEN'
+          && d.startedAt == request.time
+          && d.expiresAt > request.time
+          && d.expiresAt <= request.time + duration.value(30, 'm');
+      }
+      allow read: if isActive()
+                  && (isAdmin()
+                      || (me().role == 'TEACHER' && resource.data.teacherUid == request.auth.uid)
+                      || (me().role == 'STUDENT' && resource.data.sectionKey == me().sectionKey));
+      allow create: if validNew();
+      // Close it, or re-open it the same day (new window). Nothing else may change.
+      allow update: if isActiveTeacher()
+                    && resource.data.teacherUid == request.auth.uid
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['status','startedAt','expiresAt'])
+                    && request.resource.data.status in ['OPEN','CLOSED']
+                    && (request.resource.data.status == 'CLOSED'
+                        || (request.resource.data.startedAt == request.time
+                            && request.resource.data.expiresAt > request.time
+                            && request.resource.data.expiresAt <= request.time + duration.value(30, 'm')));
+      allow delete: if isAdmin();
+    }
+
+    // ───────── Attendance sessions: the rotating secret. Nobody can READ this. ─────────
+    match /sessionTokens/{sessionId} {
+      function keysOk() {
+        return request.resource.data.keys().hasOnly(['classId','sectionKey','teacherUid',
+          'token','prevToken','updatedAt']);
+      }
+      function tokensOk() {
+        let d = request.resource.data;
+        return d.token is string && d.token.size() == 12
+            && d.prevToken is string && (d.prevToken.size() == 0 || d.prevToken.size() == 12);
+      }
+      allow create: if keysOk() && tokensOk()
+                    && isActiveTeacher()
+                    && request.resource.data.teacherUid == request.auth.uid
+                    && teacherOwnsSection(request.resource.data.sectionKey)
+                    && classOwnedByMe(request.resource.data.classId);
+      allow update: if keysOk() && tokensOk()
+                    && isActiveTeacher()
+                    && resource.data.teacherUid == request.auth.uid
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['token','prevToken','updatedAt']);
+      allow delete: if isAdmin();
+      // no "allow read" on purpose
+    }
+
+    // ───────── Rejected mock-GPS attempts ─────────
+    match /mockGpsLogs/{logId} {
+      allow create: if isActive()
+                    && request.resource.data.userId == request.auth.uid
+                    && request.resource.data.keys().hasOnly(
+                         ['userId','userName','universityId','departmentId','timestamp','reason']);
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+  }
+}
