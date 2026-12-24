@@ -3,25 +3,20 @@ package com.ayesha.geopresence.ui.teacher
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ayesha.geopresence.data.model.AppUser
-import com.ayesha.geopresence.data.model.AttendanceRecord
-import com.ayesha.geopresence.data.model.AttendanceStatus
 import com.ayesha.geopresence.data.model.ClassInfo
-import com.ayesha.geopresence.data.repository.ManualAttendanceRepository
+import com.ayesha.geopresence.data.model.ClassMark
+import com.ayesha.geopresence.data.model.ClassMarkStatus
+import com.ayesha.geopresence.data.repository.RegisterRepository
 import com.ayesha.geopresence.data.repository.SectionRepository
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-data class StudentRow(val student: AppUser, val record: AttendanceRecord?) {
-    val status: AttendanceStatus get() = record?.status ?: AttendanceStatus.ABSENT
-    val onCampusNow: Boolean
-        get() = record != null && record.entryTime != null &&
-                record.exitTime == null && record.status != AttendanceStatus.ABSENT
+data class StudentRow(val student: AppUser, val mark: ClassMark?) {
+    val status: ClassMarkStatus get() = mark?.status ?: ClassMarkStatus.ABSENT
 }
 
 sealed interface ClassDetailUiState {
@@ -30,11 +25,10 @@ sealed interface ClassDetailUiState {
     data class Ready(val date: LocalDate, val rows: List<StudentRow>) : ClassDetailUiState
 }
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class ClassDetailViewModel : ViewModel() {
 
     private val sectionRepository = SectionRepository()
-    private val manualRepository = ManualAttendanceRepository()
+    private val registerRepository = RegisterRepository()
 
     private val _date = MutableStateFlow(LocalDate.now())
     val date: StateFlow<LocalDate> = _date.asStateFlow()
@@ -50,29 +44,32 @@ class ClassDetailViewModel : ViewModel() {
 
     private var started = false
     private var teacher: AppUser? = null
+    private var classInfo: ClassInfo? = null
 
     fun start(classInfo: ClassInfo, teacher: AppUser) {
         if (started) return
         started = true
         this.teacher = teacher
+        this.classInfo = classInfo
 
         viewModelScope.launch {
             combine(
                 sectionRepository.observeStudents(classInfo.sectionKey),
-                _date.flatMapLatest {
-                    sectionRepository.observeAttendance(classInfo.sectionKey, it.toString())
-                },
+                registerRepository.observeMarks(classInfo.id, classInfo.sectionKey),
                 _date
-            ) { students, attendance, date ->
-                val error = students.exceptionOrNull() ?: attendance.exceptionOrNull()
+            ) { students, marks, date ->
+                val error = students.exceptionOrNull() ?: marks.exceptionOrNull()
                 if (error != null) {
                     ClassDetailUiState.Error(
                         error.localizedMessage ?: "Could not load this class."
                     )
                 } else {
-                    val byUser = attendance.getOrNull().orEmpty().associateBy { it.userId }
+                    val dateKey = date.toString()
+                    val byStudent = marks.getOrNull().orEmpty()
+                        .filter { it.date == dateKey }
+                        .associateBy { it.studentUid }
                     val rows = students.getOrNull().orEmpty()
-                        .map { StudentRow(it, byUser[it.uid]) }
+                        .map { StudentRow(it, byStudent[it.uid]) }
                     ClassDetailUiState.Ready(date, rows)
                 }
             }.collect { _uiState.value = it }
@@ -85,17 +82,19 @@ class ClassDetailViewModel : ViewModel() {
         if (_date.value.isBefore(LocalDate.now())) _date.value = _date.value.plusDays(1)
     }
 
-    fun override(row: StudentRow, status: AttendanceStatus, reason: String) {
+    fun override(row: StudentRow, status: ClassMarkStatus, reason: String) {
         val t = teacher ?: return
+        val info = classInfo ?: return
         if (_saving.value) return
         viewModelScope.launch {
             _saving.value = true
-            val result = manualRepository.setStatus(
+            val result = registerRepository.setMark(
                 teacher = t,
+                info = info,
                 student = row.student,
                 dateKey = _date.value.toString(),
-                existing = row.record,
                 status = status,
+                existing = row.mark,
                 reason = reason
             )
             _saving.value = false
