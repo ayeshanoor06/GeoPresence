@@ -22,7 +22,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,7 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ayesha.geopresence.data.model.AppUser
 import com.ayesha.geopresence.data.model.AttendanceSource
-import com.ayesha.geopresence.data.model.AttendanceStatus
+import com.ayesha.geopresence.data.model.ClassMarkStatus
 import com.ayesha.geopresence.data.model.ClassInfo
 import com.ayesha.geopresence.ui.auth.ErrorBanner
 import com.ayesha.geopresence.ui.components.AttendanceRing
@@ -63,10 +62,10 @@ import java.time.LocalDate
 import kotlin.math.roundToInt
 
 private enum class StatusFilter(val label: String) {
-    ALL("All"), PRESENT("Present"), LATE("Late"), ABSENT("Absent")
+    ALL("All"), PRESENT("Present"), ABSENT("Absent")
 }
 
-private fun AttendanceStatus.label(): String =
+private fun ClassMarkStatus.label(): String =
     name.lowercase().replaceFirstChar { it.uppercase() }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,10 +95,8 @@ fun ClassDetailScreen(
     }
 
     var filter by rememberSaveable { mutableStateOf(StatusFilter.ALL) }
-    var onCampusOnly by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<StudentRow?>(null) }
 
-    val isToday = date == LocalDate.now()
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -149,15 +146,13 @@ fun ClassDetailScreen(
                 }
 
                 is ClassDetailUiState.Ready -> {
-                    val rows = remember(s, filter, onCampusOnly, isToday) {
+                    val rows = remember(s, filter) {
                         s.rows.filter { row ->
-                            val statusOk = when (filter) {
+                            when (filter) {
                                 StatusFilter.ALL -> true
-                                StatusFilter.PRESENT -> row.status == AttendanceStatus.PRESENT
-                                StatusFilter.LATE -> row.status == AttendanceStatus.LATE
-                                StatusFilter.ABSENT -> row.status == AttendanceStatus.ABSENT
+                                StatusFilter.PRESENT -> row.status == ClassMarkStatus.PRESENT
+                                StatusFilter.ABSENT -> row.status == ClassMarkStatus.ABSENT
                             }
-                            statusOk && (!(onCampusOnly && isToday) || row.onCampusNow)
                         }
                     }
 
@@ -197,12 +192,7 @@ fun ClassDetailScreen(
                                         )
                                     }
                                 }
-                                FilterChip(
-                                    selected = onCampusOnly && isToday,
-                                    onClick = { onCampusOnly = !onCampusOnly },
-                                    enabled = isToday,
-                                    label = { Text("On campus now") }
-                                )
+
                             }
                         }
 
@@ -226,7 +216,6 @@ fun ClassDetailScreen(
                             items(rows, key = { it.student.uid }) { row ->
                                 StudentRowCard(
                                     row = row,
-                                    isToday = isToday,
                                     onClick = { editing = row }
                                 )
                             }
@@ -256,11 +245,9 @@ fun ClassDetailScreen(
 @Composable
 private fun SummaryCard(rows: List<StudentRow>) {
     val colors = MaterialTheme.colorScheme
-    val present = rows.count { it.status == AttendanceStatus.PRESENT }
-    val late = rows.count { it.status == AttendanceStatus.LATE }
-    val absent = rows.count { it.status == AttendanceStatus.ABSENT }
-    val onCampus = rows.count { it.onCampusNow }
-    val percent = if (rows.isEmpty()) 0 else (((present + late) * 100.0) / rows.size).roundToInt()
+    val present = rows.count { it.status == ClassMarkStatus.PRESENT }
+    val absent = rows.count { it.status == ClassMarkStatus.ABSENT }
+    val percent = if (rows.isEmpty()) 0 else ((present * 100.0) / rows.size).roundToInt()
 
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
@@ -291,11 +278,10 @@ private fun SummaryCard(rows: List<StudentRow>) {
             ) {
                 Row(Modifier.fillMaxWidth()) {
                     CountItem("Present", present, Modifier.weight(1f))
-                    CountItem("Late", late, Modifier.weight(1f))
+                    CountItem("Absent", absent, Modifier.weight(1f))
                 }
                 Row(Modifier.fillMaxWidth()) {
-                    CountItem("Absent", absent, Modifier.weight(1f))
-                    CountItem("On campus", onCampus, Modifier.weight(1f))
+                    CountItem("Students", rows.size, Modifier.weight(1f))
                 }
             }
         }
@@ -336,23 +322,22 @@ private fun DateStepper(date: LocalDate, onPrevious: () -> Unit, onNext: () -> U
 }
 
 @Composable
-private fun StudentRowCard(row: StudentRow, isToday: Boolean, onClick: () -> Unit) {
+private fun StudentRowCard(row: StudentRow, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val record = row.record
-    val entry = record?.entryTime?.toDate()?.time
-    val exit = record?.exitTime?.toDate()?.time
+    val mark = row.mark
+    val markedAt = mark?.markedAtMillis
 
     val timeText = when {
-        record == null -> "No campus entry"
-        entry == null -> "Marked manually"
-        exit != null -> "In ${TimeFormat.clock(entry)} · Out ${TimeFormat.clock(exit)}"
-        else -> "In ${TimeFormat.clock(entry)}"
+        mark == null -> "Not marked yet"
+        markedAt == null -> "Marked"
+        mark.source == AttendanceSource.AUTO ->
+            "Bluetooth check-in at ${TimeFormat.clock(markedAt)}"
+        else -> "Marked by teacher at ${TimeFormat.clock(markedAt)}"
     }
 
     val (chipText, chipContainer, chipContent) = when (row.status) {
-        AttendanceStatus.PRESENT -> Triple("Present", colors.primaryContainer, colors.onPrimaryContainer)
-        AttendanceStatus.LATE -> Triple("Late", colors.tertiaryContainer, colors.onTertiaryContainer)
-        AttendanceStatus.ABSENT -> Triple("Absent", colors.errorContainer, colors.onErrorContainer)
+        ClassMarkStatus.PRESENT -> Triple("Present", colors.primaryContainer, colors.onPrimaryContainer)
+        ClassMarkStatus.ABSENT -> Triple("Absent", colors.errorContainer, colors.onErrorContainer)
     }
 
     ElevatedCard(
@@ -404,17 +389,9 @@ private fun StudentRowCard(row: StudentRow, isToday: Boolean, onClick: () -> Uni
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant
                 )
-                if (isToday && row.onCampusNow) {
+                if (mark?.source == AttendanceSource.MANUAL) {
                     Text(
-                        text = "On campus now",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.primary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                if (record?.source == AttendanceSource.MANUAL) {
-                    Text(
-                        text = record.note ?: "Marked manually",
+                        text = mark.note ?: "Marked manually",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.onSurfaceVariant
                     )
@@ -438,12 +415,12 @@ private fun OverrideDialog(
     dateLabel: String,
     saving: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (AttendanceStatus, String) -> Unit
+    onConfirm: (ClassMarkStatus, String) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     var status by remember { mutableStateOf(row.status) }
     var reason by remember { mutableStateOf("") }
-    val options = listOf(AttendanceStatus.PRESENT, AttendanceStatus.LATE, AttendanceStatus.ABSENT)
+    val options = listOf(ClassMarkStatus.PRESENT, ClassMarkStatus.ABSENT)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -476,7 +453,7 @@ private fun OverrideDialog(
                     value = reason,
                     onValueChange = { reason = it },
                     label = { Text("Reason (optional)") },
-                    placeholder = { Text("e.g. GPS failure, medical leave") },
+                    placeholder = { Text("e.g. phone battery died") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
