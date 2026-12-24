@@ -81,6 +81,9 @@ fun StudentShell(
     val checkInState by checkInViewModel.state.collectAsState()
     LaunchedEffect(user?.uid) { user?.let { checkInViewModel.start(it) } }
     ClassCheckInLifecycleEffect(checkInViewModel)
+    val subjectViewModel: StudentSubjectViewModel = viewModel()
+    val subjectState by subjectViewModel.uiState.collectAsState()
+    LaunchedEffect(user?.uid) { user?.let { subjectViewModel.start(it) } }
 
     BackHandler(enabled = tab != StudentTab.HOME) { tab = StudentTab.HOME }
 
@@ -124,11 +127,17 @@ fun StudentShell(
                         scope.launch { snackbarHostState.showSnackbar(message) }
                     },
                     extraContent = {
-                        ClassCheckInCard(
-                            state = checkInState,
-                            onRefresh = checkInViewModel::refreshReadiness,
-                            onRetry = checkInViewModel::retry
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            ClassCheckInCard(
+                                state = checkInState,
+                                onRefresh = checkInViewModel::refreshReadiness,
+                                onRetry = checkInViewModel::retry
+                            )
+                            SubjectSummaryCard(
+                                state = subjectState,
+                                onRetry = { user?.let { subjectViewModel.retry(it) } }
+                            )
+                        }
                     },
                     modifier = contentModifier
                 )
