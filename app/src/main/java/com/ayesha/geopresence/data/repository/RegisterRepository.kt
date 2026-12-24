@@ -41,6 +41,7 @@ class RegisterRepository(
                 }
             awaitClose { registration.remove() }
         }
+
     /** Live marks of ONE student across all their classes (a student may read only their own). */
     fun observeStudentMarks(studentUid: String): Flow<Result<List<ClassMark>>> = callbackFlow {
         val registration = db.collection(FirestorePaths.CLASS_ATTENDANCE)
@@ -65,8 +66,10 @@ class RegisterRepository(
         student: AppUser,
         dateKey: String,
         status: ClassMarkStatus,
-        existing: ClassMark?
+        existing: ClassMark?,
+        reason: String = ""
     ): Result<Boolean> {
+        val suffix = if (reason.isBlank()) "" else ": $reason"
         val ref = db.collection(FirestorePaths.CLASS_ATTENDANCE)
             .document(ClassMark.docId(info.id, dateKey, student.uid))
 
@@ -78,7 +81,7 @@ class RegisterRepository(
                     "method" to "MANUAL_EDIT",
                     "markedAt" to Timestamp.now(),
                     "overriddenBy" to teacher.uid,
-                    "note" to "Edited by ${teacher.name}"
+                    "note" to "Edited by ${teacher.name}$suffix"
                 )
             )
         } else {
@@ -96,7 +99,7 @@ class RegisterRepository(
                     "markedAt" to Timestamp.now(),
                     "roomId" to null,
                     "overriddenBy" to teacher.uid,
-                    "note" to "Marked by ${teacher.name}"
+                    "note" to "Marked by ${teacher.name}$suffix"
                 )
             )
         }
