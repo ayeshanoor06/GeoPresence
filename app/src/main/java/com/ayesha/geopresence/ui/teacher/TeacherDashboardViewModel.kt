@@ -3,10 +3,11 @@ package com.ayesha.geopresence.ui.teacher
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ayesha.geopresence.data.model.AppUser
-import com.ayesha.geopresence.data.model.AttendanceRecord
-import com.ayesha.geopresence.data.model.AttendanceStatus
 import com.ayesha.geopresence.data.model.ClassInfo
+import com.ayesha.geopresence.data.model.ClassMark
+import com.ayesha.geopresence.data.model.ClassMarkStatus
 import com.ayesha.geopresence.data.repository.ClassRepository
+import com.ayesha.geopresence.data.repository.RegisterRepository
 import com.ayesha.geopresence.data.repository.SectionRepository
 import com.ayesha.geopresence.util.Keys
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -36,7 +37,7 @@ sealed interface TeacherDashboardUiState {
     data class Error(val message: String) : TeacherDashboardUiState
     data class Ready(
         val classes: List<ClassInfo>,
-        val stats: Map<String, ClassStat>     // keyed by sectionKey
+        val stats: Map<String, ClassStat>     // keyed by class id
     ) : TeacherDashboardUiState
 }
 
@@ -45,6 +46,7 @@ class TeacherDashboardViewModel : ViewModel() {
 
     private val classRepository = ClassRepository()
     private val sectionRepository = SectionRepository()
+    private val registerRepository = RegisterRepository()
 
     private val _uiState = MutableStateFlow<TeacherDashboardUiState>(TeacherDashboardUiState.Loading)
     val uiState: StateFlow<TeacherDashboardUiState> = _uiState.asStateFlow()
@@ -84,33 +86,35 @@ class TeacherDashboardViewModel : ViewModel() {
     }
 
     private fun statsFlow(classes: List<ClassInfo>, today: String): Flow<TeacherDashboardUiState> {
-        val keys = classes.map { it.sectionKey }.filter { it.isNotBlank() }.distinct()
-        if (keys.isEmpty()) return flowOf(TeacherDashboardUiState.Ready(classes, emptyMap()))
+        val valid = classes.filter { it.sectionKey.isNotBlank() }
+        if (valid.isEmpty()) return flowOf(TeacherDashboardUiState.Ready(classes, emptyMap()))
 
-        val perSection = keys.map { key ->
+        val perClass = valid.map { info ->
             combine(
-                sectionRepository.observeStudents(key),
-                sectionRepository.observeAttendance(key, today)
-            ) { students, attendance -> key to computeStat(students, attendance) }
+                sectionRepository.observeStudents(info.sectionKey),
+                registerRepository.observeMarks(info.id, info.sectionKey)
+            ) { students, marks -> info.id to computeStat(students, marks, today) }
         }
-        return combine(perSection) { pairs ->
+        return combine(perClass) { pairs ->
             TeacherDashboardUiState.Ready(classes, pairs.toMap())
         }
     }
 
     private fun computeStat(
         students: Result<List<AppUser>>,
-        attendance: Result<List<AttendanceRecord>>
+        marks: Result<List<ClassMark>>,
+        today: String
     ): ClassStat {
-        val error = students.exceptionOrNull() ?: attendance.exceptionOrNull()
+        val error = students.exceptionOrNull() ?: marks.exceptionOrNull()
         if (error != null) return ClassStat(0, 0, 0, error.localizedMessage ?: "Could not load")
 
         val ids = students.getOrNull().orEmpty().map { it.uid }.toSet()
-        val records = attendance.getOrNull().orEmpty().filter { it.userId in ids }
+        val todays = marks.getOrNull().orEmpty()
+            .filter { it.date == today && it.studentUid in ids }
         return ClassStat(
             total = ids.size,
-            present = records.count { it.status == AttendanceStatus.PRESENT },
-            late = records.count { it.status == AttendanceStatus.LATE }
+            present = todays.count { it.status == ClassMarkStatus.PRESENT },
+            late = 0
         )
     }
 }
