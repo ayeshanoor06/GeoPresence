@@ -186,7 +186,7 @@ fun TeacherHomeScreen(
                     todaysClasses.forEach { info ->
                         ClassAttendanceCard(
                             info = info,
-                            stat = dashboard.stats[info.sectionKey],
+                            stat = dashboard.stats[info.id],
                             showDays = false,
                             onClick = { onOpenClass(info) }
                         )

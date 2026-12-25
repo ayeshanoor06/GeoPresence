@@ -73,7 +73,7 @@ fun TeacherClassesScreen(
                         items(dashboard.classes, key = { it.id }) { info ->
                             ClassAttendanceCard(
                                 info = info,
-                                stat = dashboard.stats[info.sectionKey],
+                                stat = dashboard.stats[info.id],
                                 showDays = true,
                                 onClick = { onOpenClass(info) }
                             )
