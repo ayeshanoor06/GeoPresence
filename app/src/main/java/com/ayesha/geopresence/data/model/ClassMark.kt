@@ -15,8 +15,9 @@ data class ClassMark(
     val source: AttendanceSource,        // AUTO (room check) or MANUAL (teacher tap)
     val markedAtMillis: Long?,
     val overriddenBy: String?,
-    val note: String?
-) {
+    val note: String?,
+    val fromBle: Boolean = false         // stays true after a teacher edits a Bluetooth mark
+){
     companion object {
         fun docId(classId: String, dateKey: String, studentUid: String) =
             "${classId}_${dateKey}_$studentUid"
@@ -36,7 +37,9 @@ data class ClassMark(
                     .firstOrNull { it.name == doc.getString("source") } ?: AttendanceSource.AUTO,
                 markedAtMillis = doc.getTimestamp("markedAt")?.toDate()?.time,
                 overriddenBy = doc.getString("overriddenBy"),
-                note = doc.getString("note")
+                note = doc.getString("note"),
+                // An edit changes "method" but leaves the check-in's sessionId in the document
+                fromBle = doc.getString("method") == "BLE" || doc.getString("sessionId") != null
             )
         }
     }
