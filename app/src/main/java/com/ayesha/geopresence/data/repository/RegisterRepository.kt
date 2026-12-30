@@ -5,6 +5,7 @@ import com.ayesha.geopresence.data.model.AttendanceSource
 import com.ayesha.geopresence.data.model.ClassInfo
 import com.ayesha.geopresence.data.model.ClassMark
 import com.ayesha.geopresence.data.model.ClassMarkStatus
+import com.ayesha.geopresence.sheets.SheetsSync
 import com.ayesha.geopresence.util.FirestorePaths
 import com.ayesha.geopresence.util.awaitTask
 import com.google.android.gms.tasks.Task
@@ -103,6 +104,9 @@ class RegisterRepository(
                 )
             )
         }
+
+        // Queue this class and date for the teacher's Google Sheet (also works offline)
+        SheetsSync.markChanged(db.app.applicationContext, teacher.uid, info, dateKey)
 
         var completed = false
         return try {
