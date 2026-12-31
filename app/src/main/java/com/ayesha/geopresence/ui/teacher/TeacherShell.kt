@@ -39,12 +39,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ayesha.geopresence.data.model.AppUser
 import com.ayesha.geopresence.data.model.AttendanceStatus
 import com.ayesha.geopresence.geofence.GeofenceViewModel
+import com.ayesha.geopresence.sheets.SheetsSync
 import com.ayesha.geopresence.ui.components.AppBackground
 import com.ayesha.geopresence.ui.permissions.rememberPermissionState
 import com.ayesha.geopresence.ui.profile.ProfileScreen
@@ -77,6 +79,10 @@ fun TeacherShell(
     var selectedClassId by rememberSaveable { mutableStateOf<String?>(null) }
     var sessionClassId by rememberSaveable { mutableStateOf<String?>(null) }
     var showMyAttendance by rememberSaveable { mutableStateOf(false) }
+    var showSheetsSync by rememberSaveable { mutableStateOf(false) }
+    // Send anything that is still waiting for the teacher's Google Sheet
+    val context = LocalContext.current
+    LaunchedEffect(user?.uid) { user?.let { SheetsSync.resume(context, it.uid) } }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -112,16 +118,18 @@ fun TeacherShell(
 
     BackHandler(
         enabled = sessionClassId != null || registerClassId != null || selectedClassId != null ||
-                showMyAttendance || tab != TeacherTab.HOME
+                showMyAttendance || showSheetsSync || tab != TeacherTab.HOME
     ) {
         when {
             sessionClassId != null -> sessionClassId = null
             registerClassId != null -> registerClassId = null
             selectedClassId != null -> selectedClassId = null
             showMyAttendance -> showMyAttendance = false
+            showSheetsSync -> showSheetsSync = false
             else -> tab = TeacherTab.HOME
         }
     }
+    if (sessionClass != null && user != null) SheetsSessionEffect(sessionClass, user)
 
     AppBackground {
         when {
@@ -147,6 +155,11 @@ fun TeacherShell(
                 onOpenRegister = { registerClassId = selectedClass.id },
                 onStartAttendance = { sessionClassId = selectedClass.id },
                 onBack = { selectedClassId = null }
+            )
+
+            showSheetsSync && user != null -> SheetsSyncScreen(
+                teacher = user,
+                onBack = { showSheetsSync = false }
             )
 
             showMyAttendance -> MyAttendanceScreen(
@@ -209,6 +222,7 @@ fun TeacherShell(
                         user = user,
                         onSignOut = onSignOut,
                         onOpenBleLab = onOpenBleLab,
+                        onOpenSheetsSync = { showSheetsSync = true },
                         modifier = contentModifier
                     )
                 }
