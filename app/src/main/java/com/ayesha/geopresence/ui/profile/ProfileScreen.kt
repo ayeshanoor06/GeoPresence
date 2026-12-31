@@ -35,6 +35,7 @@ fun ProfileScreen(
     user: AppUser?,
     onSignOut: () -> Unit,
     onOpenBleLab: (() -> Unit)? = null,
+    onOpenSheetsSync: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
@@ -107,6 +108,16 @@ fun ProfileScreen(
                         "Semester ${user.semester} · Section ${user.section} · Batch ${user.batch}"
                     )
                 }
+            }
+        }
+        if (onOpenSheetsSync != null) {
+            OutlinedButton(
+                onClick = onOpenSheetsSync,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+            ) {
+                Text("Google Sheets sync", style = MaterialTheme.typography.titleMedium)
             }
         }
 
